@@ -43,7 +43,6 @@ export default function RealtimePage() {
 
   useEffect(() => {
     const id = setInterval(() => {
-      setTick(t => t + 1)
       const now = new Date()
       const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
       const variation = Math.sin(Date.now() / 5000) * 6
@@ -83,7 +82,7 @@ export default function RealtimePage() {
           value={currentReading.pm25}
           unit="μg/m³"
           status={currentStatus}
-          tone={currentStatus === 'Baik' ? 'green' : 'amber'}
+          tone={currentStatus === 'Baik' ? 'green' : currentStatus === 'Sedang' ? 'amber' : 'red'}
         />
         <MetricSensorCard
           label="Asap Rokok"
