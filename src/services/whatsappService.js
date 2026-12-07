@@ -1,8 +1,12 @@
-// Layanan Integrasi WhatsApp Gateway (Fonnte) untuk Sistem AirWatch STIKOM El Rahma
+// Layanan Pengiriman Peringatan Dini WhatsApp untuk Sistem AirWatch STIKOM El Rahma
+// Mendukung 2 mode:
+// 1. Langsung via WhatsApp Web / Aplikasi (wa.me) — Tanpa Token API / Gratis 100%
+// 2. Otomatis Background via Fonnte Gateway — Membutuhkan Device Token
 
 export const DEFAULT_WA_SENDER = '6289667044994' // +62 896-6704-4994
 
 const DEFAULT_CONFIG = {
+  deliveryMode: 'direct', // 'direct' | 'fonnte'
   sender: DEFAULT_WA_SENDER,
   token: '',
   target: '081298765432',
@@ -11,17 +15,16 @@ const DEFAULT_CONFIG = {
   cooldownMinutes: 5,
 }
 
-/**
- * Normalisasi nomor WhatsApp (menghapus spasi, tanda hubung, dan awalan '+')
- * Mendukung multi-nomor dipisahkan koma (misal: "+62 812-3456-7890, 085711112222")
- */
-export const normalizePhoneNumbers = (raw = '') => {
+export const normalizePhoneList = (raw = '') => {
   return String(raw)
     .split(',')
     .map((num) => num.replace(/[\s\-()+]/g, '').trim())
     .map((num) => (num.startsWith('0') ? '62' + num.slice(1) : num))
     .filter(Boolean)
-    .join(',')
+}
+
+export const normalizePhoneNumbers = (raw = '') => {
+  return normalizePhoneList(raw).join(',')
 }
 
 export const formatDisplayPhone = (raw = '') => {
@@ -32,6 +35,18 @@ export const formatDisplayPhone = (raw = '') => {
   return raw
 }
 
+/**
+ * Membuat tautan resmi Click-to-Chat WhatsApp (https://wa.me/...) untuk setiap penerima
+ */
+export const buildWhatsAppDirectLinks = ({ target, message }) => {
+  const phones = normalizePhoneList(target)
+  const encodedMsg = encodeURIComponent(message || '')
+  return phones.map((phone) => ({
+    phone,
+    url: `https://wa.me/${phone}?text=${encodedMsg}`,
+  }))
+}
+
 export const getWhatsAppConfig = () => {
   try {
     const saved = localStorage.getItem('airwatch_wa_config')
@@ -40,6 +55,7 @@ export const getWhatsAppConfig = () => {
       return {
         ...DEFAULT_CONFIG,
         ...parsed,
+        deliveryMode: parsed.deliveryMode || DEFAULT_CONFIG.deliveryMode,
         sender: parsed.sender || DEFAULT_WA_SENDER,
       }
     }
@@ -77,7 +93,7 @@ export const addWhatsAppLog = (entry) => {
         ...entry,
       },
       ...current,
-    ].slice(0, 50) // Simpan 50 log terbaru
+    ].slice(0, 50)
     localStorage.setItem('airwatch_wa_logs', JSON.stringify(updated))
     return updated
   } catch (e) {
@@ -90,7 +106,6 @@ export const clearWhatsAppLogs = () => {
   localStorage.removeItem('airwatch_wa_logs')
 }
 
-// Format template pesan peringatan dini standar
 export const formatAlertMessage = ({
   pm25,
   status,
@@ -100,7 +115,7 @@ export const formatAlertMessage = ({
   isTest = false,
 }) => {
   const header = isTest
-    ? '🚨 *[TEST PERINGATAN AIRWATCH - STIKOM EL RAHMA]*'
+    ? '🚨 *[PERINGATAN AIRWATCH - STIKOM EL RAHMA]*'
     : '⚠️ *PERINGATAN DINI KUALITAS UDARA - STIKOM EL RAHMA*'
 
   return `${header}
@@ -116,14 +131,14 @@ export const formatAlertMessage = ({
 3. Petugas keamanan disarankan menggunakan masker standar respiratori.
 4. Kurangi antrean kendaraan pada gerbang masuk/keluar parkir.
 
-_Dikirim otomatis oleh Sistem Monitoring AirWatch (${formatDisplayPhone(sender)})._`
+_Dikirim oleh Sistem Monitoring AirWatch (${formatDisplayPhone(sender)})._`
 }
 
-// Kirim pesan WhatsApp melalui Fonnte API dari nomor pengirim ke nomor penerima lain
-export const sendWhatsAppMessage = async ({ sender, target, message, token }) => {
+export const sendWhatsAppMessage = async ({ deliveryMode, sender, target, message, token }) => {
   const cfg = getWhatsAppConfig()
+  const activeMode = deliveryMode || cfg.deliveryMode || 'direct'
   const activeSender = sender || cfg.sender || DEFAULT_WA_SENDER
-  const activeToken = token || cfg.token
+  const activeToken = token !== undefined ? token : cfg.token
   const rawTarget = target !== undefined ? target : cfg.target
   const normalizedTarget = normalizePhoneNumbers(rawTarget)
 
@@ -131,7 +146,26 @@ export const sendWhatsAppMessage = async ({ sender, target, message, token }) =>
     return { success: false, message: 'Nomor WhatsApp tujuan (penerima) wajib diisi.' }
   }
 
-  // Jika token Fonnte asli diisi, kirim langsung ke endpoint resmi Fonnte
+  // MODE 1: Langsung via Aplikasi / WhatsApp Web (wa.me) tanpa token API
+  if (activeMode === 'direct') {
+    const directLinks = buildWhatsAppDirectLinks({ target: rawTarget, message })
+    addWhatsAppLog({
+      sender: formatDisplayPhone(activeSender),
+      target: rawTarget,
+      status: 'Siap Kirim (WhatsApp Langsung)',
+      success: true,
+      preview: message.slice(0, 90) + '...',
+    })
+
+    return {
+      success: true,
+      isDirect: true,
+      directLinks,
+      message: `Pesan peringatan dari ${formatDisplayPhone(activeSender)} siap dikirim langsung lewat WhatsApp ke ${rawTarget}!`,
+    }
+  }
+
+  // MODE 2: Otomatis via Fonnte Gateway API
   if (activeToken && activeToken.trim() !== '' && activeToken !== 'WHATSAPP_API_TOKEN') {
     try {
       const formData = new FormData()
@@ -159,7 +193,7 @@ export const sendWhatsAppMessage = async ({ sender, target, message, token }) =>
         })
         return {
           success: true,
-          message: `Pesan WhatsApp berhasil dikirim dari ${formatDisplayPhone(activeSender)} ke ${rawTarget}`,
+          message: `Pesan WhatsApp berhasil dikirim otomatis dari ${formatDisplayPhone(activeSender)} ke ${rawTarget}`,
           data,
         }
       } else {
@@ -185,7 +219,7 @@ export const sendWhatsAppMessage = async ({ sender, target, message, token }) =>
     }
   }
 
-  // Mode Simulasi (untuk demonstrasi / presentasi sebelum token Fonnte device pengirim dimasukkan)
+  // Fallback Mode Simulasi jika user memilih mode Fonnte tetapi belum mengisi Token
   await new Promise((r) => setTimeout(r, 600))
   addWhatsAppLog({
     sender: formatDisplayPhone(activeSender),
@@ -198,16 +232,19 @@ export const sendWhatsAppMessage = async ({ sender, target, message, token }) =>
   return {
     success: true,
     isSimulation: true,
-    message: `[Simulasi Sukses] Peringatan dari ${formatDisplayPhone(activeSender)} berhasil diarahkan ke ${rawTarget} (Masukkan Token Fonnte device pengirim untuk kirim riil).`,
+    message: `[Mode Simulasi Demo] Notifikasi dari ${formatDisplayPhone(activeSender)} berhasil disimulasikan ke nomor ${rawTarget}!`,
   }
 }
 
-// Logika pemantauan auto-alert dengan perlindungan anti-spam (cooldown)
 let lastAlertTimestamp = 0
 
 export const evaluateAndAutoAlert = async (currentPm25) => {
   const cfg = getWhatsAppConfig()
   if (!cfg.autoAlertEnabled) return null
+  if ((cfg.deliveryMode || 'direct') === 'direct') {
+    // Pengiriman otomatis background tanpa klik hanya berjalan jika mode Gateway API aktif
+    return null
+  }
 
   const threshold = Number(cfg.threshold) || 150
   if (currentPm25 <= threshold) return null
@@ -228,6 +265,7 @@ export const evaluateAndAutoAlert = async (currentPm25) => {
   })
 
   return await sendWhatsAppMessage({
+    deliveryMode: cfg.deliveryMode,
     sender: cfg.sender,
     target: cfg.target,
     message: msg,
