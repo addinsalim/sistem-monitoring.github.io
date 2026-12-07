@@ -4,17 +4,20 @@ import {
   BookOpen, Settings2, Wind, X
 } from 'lucide-react'
 import logoStikom from '../assets/logo-stikom.png'
+import { useAuth } from '../context/AuthContext'
 
 export const navItems = [
-  { id: 'Beranda',               icon: Home        },
-  { id: 'Data Real-time',        icon: Activity    },
-  { id: 'Riwayat Data',          icon: HistoryIcon },
-  { id: 'Grafik Kualitas Udara', icon: BarChart2  },
-  { id: 'Info Sensor & Sistem',  icon: BookOpen    },
-  { id: 'Pengaturan',            icon: Settings2   },
+  { id: 'Beranda',               icon: Home,        adminOnly: false },
+  { id: 'Data Real-time',        icon: Activity,    adminOnly: false },
+  { id: 'Riwayat Data',          icon: HistoryIcon, adminOnly: false },
+  { id: 'Grafik Kualitas Udara', icon: BarChart2,   adminOnly: false },
+  { id: 'Info Sensor & Sistem',  icon: BookOpen,    adminOnly: false },
+  { id: 'Pengaturan',            icon: Settings2,   adminOnly: true  },
 ]
 
 export default function Sidebar({ page, setPage, mobileOpen, setMobileOpen }) {
+  const { isAdmin } = useAuth()
+  const visibleNavItems = navItems.filter(item => !item.adminOnly || isAdmin)
   return (
     <>
       {mobileOpen && (
@@ -43,7 +46,7 @@ export default function Sidebar({ page, setPage, mobileOpen, setMobileOpen }) {
         </div>
 
         <nav className="nav-list">
-          {navItems.map(({ id, icon: Icon, dot }) => (
+          {visibleNavItems.map(({ id, icon: Icon, dot }) => (
             <button
               key={id}
               className={`nav-item ${page === id ? 'active' : ''}`}

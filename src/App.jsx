@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import Sidebar from './components/Sidebar'
 import Header from './components/Header'
 import AdminLoginModal from './components/AdminLoginModal'
@@ -9,10 +9,19 @@ import GrafikPage from './pages/GrafikPage'
 import InfoSensorPage from './pages/InfoSensorPage'
 import PengaturanPage from './pages/PengaturanPage'
 import logoStikom from './assets/logo-stikom.png'
+import { useAuth } from './context/AuthContext'
 
 export default function App() {
   const [page, setPage] = useState('Beranda')
   const [mobileOpen, setMobileOpen] = useState(false)
+  const { isAdmin } = useAuth()
+
+  // Jika bukan admin (tamu) atau admin baru saja logout, arahkan keluar dari halaman Pengaturan
+  useEffect(() => {
+    if (!isAdmin && page === 'Pengaturan') {
+      setPage('Beranda')
+    }
+  }, [isAdmin, page])
 
   return (
     <div className="app-shell">
@@ -30,7 +39,8 @@ export default function App() {
             page === 'Riwayat Data' ? <RiwayatPage /> :
               page === 'Grafik Kualitas Udara' ? <GrafikPage /> :
                 page === 'Info Sensor & Sistem' ? <InfoSensorPage /> :
-                  <PengaturanPage />}
+                  (page === 'Pengaturan' && isAdmin) ? <PengaturanPage /> :
+                    <Beranda />}
         <footer className="app-footer">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <img src={logoStikom} alt="STIKOM" style={{ width: 15, height: 15, objectFit: 'contain' }} />
