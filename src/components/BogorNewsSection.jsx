@@ -309,7 +309,7 @@ export default function BogorNewsSection() {
         color: isDark ? '#6b86a8' : '#64748b'
       }}>
         <span>
-          Data disinkronkan secara otomatis melalui RSS Google News Domain <b>Radar Bogor</b> (radarbogor.jawapos.com).
+          Data disinkronkan secara otomatis dari portal resmi <b>Radar Bogor</b> (radarbogor.jawapos.com) khusus topik Kualitas Udara.
         </span>
         {lastUpdated && <span>Pembaruan: {lastUpdated}</span>}
       </div>
