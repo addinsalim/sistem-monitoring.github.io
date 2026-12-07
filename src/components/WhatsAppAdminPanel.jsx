@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react'
 import {
   MessageSquare, Send, ShieldCheck, CheckCircle2,
-  AlertCircle, RefreshCw, Trash2, Key, Phone, BellRing
+  AlertCircle, RefreshCw, Trash2, Key, Phone, BellRing, Radio
 } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
 import {
-  getWhatsAppConfig, saveWhatsAppConfig, getWhatsAppLogs,
-  sendWhatsAppMessage, formatAlertMessage, clearWhatsAppLogs
+  DEFAULT_WA_SENDER, formatDisplayPhone, getWhatsAppConfig, saveWhatsAppConfig,
+  getWhatsAppLogs, sendWhatsAppMessage, formatAlertMessage, clearWhatsAppLogs
 } from '../services/whatsappService'
 
 export default function WhatsAppAdminPanel() {
@@ -27,7 +27,7 @@ export default function WhatsAppAdminPanel() {
   }
 
   const handleTestSend = async () => {
-    if (!config.target) {
+    if (!config.target || !config.target.trim()) {
       setFeedback({ type: 'error', message: 'Nomor WhatsApp tujuan wajib diisi.' })
       setTimeout(() => setFeedback({ type: '', message: '' }), 3500)
       return
@@ -36,15 +36,18 @@ export default function WhatsAppAdminPanel() {
     setSending(true)
     setFeedback({ type: '', message: '' })
 
+    const activeSender = config.sender || DEFAULT_WA_SENDER
     const testMsg = formatAlertMessage({
       pm25: 168,
       status: 'Sangat Tidak Sehat',
       time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB',
+      sender: activeSender,
       isTest: true,
     })
 
     try {
       const res = await sendWhatsAppMessage({
+        sender: activeSender,
         target: config.target,
         message: testMsg,
         token: config.token,
@@ -54,8 +57,8 @@ export default function WhatsAppAdminPanel() {
         setFeedback({
           type: 'success',
           message: res.isSimulation
-            ? `[Mode Simulasi Demo] Notifikasi berhasil disimulasikan ke nomor ${config.target}!`
-            : `Pesan peringatan WhatsApp berhasil dikirim via Fonnte Gateway ke ${config.target}!`,
+            ? `[Mode Simulasi Demo] Notifikasi dari ${formatDisplayPhone(activeSender)} berhasil disimulasikan ke nomor ${config.target}!`
+            : `Pesan peringatan WhatsApp dari ${formatDisplayPhone(activeSender)} berhasil dikirim via Fonnte Gateway ke ${config.target}!`,
         })
       } else {
         setFeedback({ type: 'error', message: res.message || 'Gagal mengirim pesan WhatsApp.' })
@@ -101,7 +104,7 @@ export default function WhatsAppAdminPanel() {
       </div>
 
       <p style={{ margin: '0 0 16px', fontSize: 11, color: isDark ? '#8ca4c3' : '#64748b' }}>
-        Sistem otomatis mengirimkan pesan darurat ke nomor WhatsApp petugas keamanan / pengelola jika konsentrasi debu melebihi batas aman secara berturut-turut.
+        Sistem mengirimkan pesan peringatan dini otomatis menggunakan nomor pengirim gateway <b>{formatDisplayPhone(config.sender || DEFAULT_WA_SENDER)}</b> ke nomor WhatsApp penerima lain (petugas keamanan / pengelola) apabila konsentrasi debu melewati batas aman.
       </p>
 
       {/* Feedback Toast */}
@@ -116,31 +119,48 @@ export default function WhatsAppAdminPanel() {
       )}
 
       {/* Form Konfigurasi Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 14, marginBottom: 16 }}>
         <div>
-          <label className="setting-label">Nomor WhatsApp Tujuan (Penerima Alert)</label>
+          <label className="setting-label">Nomor WhatsApp Pengirim (Gateway Sender)</label>
+          <div className="login-input-wrap">
+            <Radio size={14} className="login-field-icon" style={{ color: '#22c55e' }} />
+            <input
+              type="text"
+              placeholder="+62 896-6704-4994"
+              value={formatDisplayPhone(config.sender ?? DEFAULT_WA_SENDER)}
+              onChange={e => handleChange('sender', e.target.value)}
+              className="login-input"
+            />
+          </div>
+          <small style={{ fontSize: 9, color: isDark ? '#6a85a4' : '#64748b', marginTop: 3, display: 'block' }}>
+            Nomor pengirim utama bot peringatan dini. Hubungkan nomor ini pada device Fonnte Anda.
+          </small>
+        </div>
+
+        <div>
+          <label className="setting-label">Nomor WhatsApp Tujuan (Penerima Lain)</label>
           <div className="login-input-wrap">
             <Phone size={14} className="login-field-icon" />
             <input
               type="text"
-              placeholder="Contoh: 081234567890"
+              placeholder="Contoh: 081234567890, 085712345678"
               value={config.target ?? ''}
               onChange={e => handleChange('target', e.target.value)}
               className="login-input"
             />
           </div>
           <small style={{ fontSize: 9, color: isDark ? '#6a85a4' : '#64748b', marginTop: 3, display: 'block' }}>
-            Nomor ponsel petugas keamanan atau pengelola parkir STIKOM El Rahma.
+            Nomor penerima alert (bisa lebih dari satu nomor, pisahkan dengan tanda koma).
           </small>
         </div>
 
         <div>
-          <label className="setting-label">Token API Fonnte (Gateway)</label>
+          <label className="setting-label">Token API Fonnte (Device Pengirim)</label>
           <div className="login-input-wrap">
             <Key size={14} className="login-field-icon" />
             <input
               type="password"
-              placeholder="Masukkan Token dari fonnte.com"
+              placeholder="Masukkan Token dari device +62 896-6704-4994"
               value={config.token ?? ''}
               onChange={e => handleChange('token', e.target.value)}
               className="login-input"
@@ -234,7 +254,8 @@ export default function WhatsAppAdminPanel() {
               <thead>
                 <tr>
                   <th>Waktu Pengiriman</th>
-                  <th>Nomor Tujuan</th>
+                  <th>Pengirim</th>
+                  <th>Nomor Penerima</th>
                   <th>Status Gateway</th>
                   <th>Ringkasan Pesan</th>
                 </tr>
@@ -243,13 +264,16 @@ export default function WhatsAppAdminPanel() {
                 {logs.slice(0, 5).map(l => (
                   <tr key={l.id}>
                     <td className="table-time" style={{ fontSize: 10 }}>{l.timestamp}</td>
+                    <td style={{ fontSize: 10, color: isDark ? '#7dd3fc' : '#0284c7', fontWeight: 600 }}>
+                      {l.sender || formatDisplayPhone(DEFAULT_WA_SENDER)}
+                    </td>
                     <td style={{ fontSize: 10, fontWeight: 600 }}>{l.target}</td>
                     <td>
                       <span className={`status-badge ${l.success ? 'badge-green' : 'badge-amber'}`}>
                         {l.status}
                       </span>
                     </td>
-                    <td style={{ fontSize: 9.5, color: isDark ? '#9db5d0' : '#475569', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <td style={{ fontSize: 9.5, color: isDark ? '#9db5d0' : '#475569', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {l.preview}
                     </td>
                   </tr>
